@@ -123,6 +123,8 @@ No Google Cloud project or `gcloud` login is needed for these roles. LAB and
 JobBench are supported; WorkBuddy-Bench still requires Vertex. Before a paid run,
 `python scripts/check_anthropic.py` confirms the key can call each model. See
 [docs/ANTHROPIC.md](docs/ANTHROPIC.md) for details and limits.
+[examples/README.md](examples/README.md) walks through why and how it works,
+with runnable, anonymised scenarios.
 
 ## Run a benchmark
 
