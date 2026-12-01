@@ -102,6 +102,26 @@ SOLVER_MODEL_CX = env("HARNESS2_CODEX_MODEL", SOLVER_MODEL_OC.split("/", 1)[-1])
 IMPROVER_MODEL = env("HARNESS2_IMPROVER_MODEL", SOLVER_MODEL_OC)
 JUDGE_MODEL = env("HARNESS2_JUDGE_MODEL", "")
 
+# Direct Anthropic API (no Vertex AI). A model written as `anthropic/<id>` is served by
+# api.anthropic.com with ANTHROPIC_API_KEY. Executor and improver ids already use OpenCode's
+# provider/model syntax, where `anthropic/` is OpenCode's own Anthropic provider; for the judge,
+# the same prefix opts out of the Vertex routing that a bare `claude...` id keeps for backward
+# compatibility. See docs/ANTHROPIC.md.
+ANTHROPIC_PREFIX = "anthropic/"
+ANTHROPIC_API_URL = "https://api.anthropic.com/v1/"
+
+
+def is_direct_anthropic(model: str) -> bool:
+    """Whether `model` is routed to the Anthropic API directly rather than through Vertex AI."""
+    return model.startswith(ANTHROPIC_PREFIX)
+
+
+JUDGE_DIRECT_ANTHROPIC = is_direct_anthropic(JUDGE_MODEL)
+# The judge id each benchmark's grader receives. For a direct-Anthropic judge both graders take
+# the bare id: LAB's judge picks its direct Anthropic client for a bare `claude...` name, and
+# JobBench sends it to Anthropic's OpenAI-compatible endpoint.
+_JUDGE_BARE_ID = JUDGE_MODEL.removeprefix(ANTHROPIC_PREFIX)
+
 DEPENDENCY_PINS = {
     "job-bench-eval": "fa03a17f9ff662f136798a274e10011c3aa00fd0",
     "workbuddy-bench": "b516950be5b56eb3be406c2f76ee1c5111dcb57f",
@@ -131,16 +151,22 @@ def lab_repo() -> Path:
 OPENCODE_DIR = DEPENDENCIES / "opencode"
 BUN = DEPENDENCIES / "tools" / "node_modules" / ".bin" / "bun"
 LAB_PYTHON = lab_repo() / ".venv" / "bin" / "python"
-LAB_JUDGE_MODEL = (
-    "vertex/" + JUDGE_MODEL if JUDGE_MODEL.startswith(("claude", "gemini")) else JUDGE_MODEL
-)
+if JUDGE_DIRECT_ANTHROPIC:
+    LAB_JUDGE_MODEL = _JUDGE_BARE_ID
+else:
+    LAB_JUDGE_MODEL = (
+        "vertex/" + JUDGE_MODEL if JUDGE_MODEL.startswith(("claude", "gemini")) else JUDGE_MODEL
+    )
 LAB_DELIV_CAP = 60000
 JB_JUDGE_PYTHON = jb_repo() / ".venv" / "bin" / "python"
-JB_JUDGE_MODEL = (
-    "google/" + JUDGE_MODEL
-    if JUDGE_MODEL.startswith("gemini") and not env("HARNESS2_JUDGE_BASE_URL")
-    else JUDGE_MODEL
-)
+if JUDGE_DIRECT_ANTHROPIC:
+    JB_JUDGE_MODEL = _JUDGE_BARE_ID
+else:
+    JB_JUDGE_MODEL = (
+        "google/" + JUDGE_MODEL
+        if JUDGE_MODEL.startswith("gemini") and not env("HARNESS2_JUDGE_BASE_URL")
+        else JUDGE_MODEL
+    )
 _vertex_host = (
     "aiplatform.googleapis.com"
     if VERTEX_REGION == "global"
@@ -150,9 +176,17 @@ VERTEX_OPENAI_URL = (
     f"https://{_vertex_host}/v1/projects/{VERTEX_PROJECT}"
     f"/locations/{VERTEX_REGION}/endpoints/openapi"
 )
-JB_JUDGE_API_BASE = env("HARNESS2_JUDGE_BASE_URL", VERTEX_OPENAI_URL if VERTEX_PROJECT else "")
-JB_JUDGE_API_KEY = env("HARNESS2_JUDGE_API_KEY", "")
-JB_JUDGE_REASONING_EFFORT = "low"
+if JUDGE_DIRECT_ANTHROPIC:
+    # Anthropic's OpenAI-compatible endpoint; an explicit override in .env still wins.
+    JB_JUDGE_API_BASE = env("HARNESS2_JUDGE_BASE_URL", ANTHROPIC_API_URL)
+    JB_JUDGE_API_KEY = env("HARNESS2_JUDGE_API_KEY", env("ANTHROPIC_API_KEY", ""))
+    # "default" makes the JobBench judge omit `reasoning_effort`, a Gemini-on-Vertex cap that
+    # the Anthropic endpoint does not need.
+    JB_JUDGE_REASONING_EFFORT = "default"
+else:
+    JB_JUDGE_API_BASE = env("HARNESS2_JUDGE_BASE_URL", VERTEX_OPENAI_URL if VERTEX_PROJECT else "")
+    JB_JUDGE_API_KEY = env("HARNESS2_JUDGE_API_KEY", "")
+    JB_JUDGE_REASONING_EFFORT = "low"
 JB_REPORTING_JUDGE_DETAILS = ""
 JB_OBS_TRUNC = 50000
 
@@ -188,6 +222,23 @@ def validate_models(*, judge: bool = False) -> None:
             raise ConfigError("Set GOOGLE_CLOUD_PROJECT for Vertex AI")
     if judge:
         require("HARNESS2_JUDGE_MODEL", needed_by="benchmark judging")
+        if JUDGE_DIRECT_ANTHROPIC and "/" in _JUDGE_BARE_ID:
+            raise ConfigError(
+                f"HARNESS2_JUDGE_MODEL={JUDGE_MODEL!r}: write a direct-Anthropic judge as "
+                "anthropic/<model id>, e.g. anthropic/claude-sonnet-5-5"
+            )
+    # Catch a missing key before any rollout is paid for, not when the first call fails.
+    direct = [
+        role
+        for role, model in (
+            ("HARNESS2_SOLVER_MODEL", SOLVER_MODEL_OC),
+            ("HARNESS2_IMPROVER_MODEL", IMPROVER_MODEL),
+            ("HARNESS2_JUDGE_MODEL", JUDGE_MODEL if judge else ""),
+        )
+        if is_direct_anthropic(model)
+    ]
+    if direct:
+        require("ANTHROPIC_API_KEY", needed_by=f"the anthropic/ models in {', '.join(direct)}")
 
 
 SCRUB_ENV = frozenset(

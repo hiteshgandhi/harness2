@@ -18,7 +18,8 @@ Pandoc and Poppler are needed by LAB. Also install:
 
 - [Node.js](https://nodejs.org/en/download) 20 or newer.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/).
-- [Google Cloud CLI](https://cloud.google.com/sdk/docs/install).
+- [Google Cloud CLI](https://cloud.google.com/sdk/docs/install), unless every
+  model runs through the Anthropic API ([ANTHROPIC.md](ANTHROPIC.md)).
 - [Docker Engine](https://docs.docker.com/engine/install/) for WorkBuddy-Bench,
   with permission to run `docker info`.
 
@@ -53,10 +54,12 @@ bridge, still receive the full environment.
 | `HARNESS2_RUNS_DIR` | Output root; defaults to `runs/` |
 
 The provided configuration uses Vertex Gemini executors and judges, and supports
-either Vertex Claude or Gemini as the improver. LAB also supports the upstream
-judge's direct providers when their credentials are configured. For WorkBuddy,
-setup generates the Gemini solver and judge routes from these settings; rerun
-setup after changing either model.
+either Vertex Claude or Gemini as the improver. To run any of the three models
+as Claude through the Anthropic API instead, write it as `anthropic/<model id>`
+and set `ANTHROPIC_API_KEY`; see [ANTHROPIC.md](ANTHROPIC.md). LAB also supports
+the upstream judge's direct providers when their credentials are configured. For
+WorkBuddy, setup generates the Gemini solver and judge routes from these
+settings; rerun setup after changing either model.
 
 ### Authentication alternatives
 
