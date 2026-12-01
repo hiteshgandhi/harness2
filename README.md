@@ -106,6 +106,24 @@ gcloud auth application-default login
 See the [setup guide](docs/SETUP.md) for model settings, authentication
 alternatives, and the [Codex executor](docs/SETUP.md#codex-executor).
 
+### Claude without Vertex AI
+
+To use Claude through the Anthropic API with an API key instead of Vertex AI, set
+the models you want on Anthropic as `anthropic/<model id>` and add
+`ANTHROPIC_API_KEY` to `.env`:
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-...
+HARNESS2_SOLVER_MODEL=anthropic/claude-sonnet-5-5
+HARNESS2_IMPROVER_MODEL=anthropic/claude-opus-5-5
+HARNESS2_JUDGE_MODEL=anthropic/claude-sonnet-5-5
+```
+
+No Google Cloud project or `gcloud` login is needed for these roles. LAB and
+JobBench are supported; WorkBuddy-Bench still requires Vertex. Before a paid run,
+`python scripts/check_anthropic.py` confirms the key can call each model. See
+[docs/ANTHROPIC.md](docs/ANTHROPIC.md) for details and limits.
+
 ## Run a benchmark
 
 The following example installs LAB and runs one task, then evaluates and reports
